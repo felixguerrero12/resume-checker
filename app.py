@@ -98,7 +98,7 @@ def upload():
                     })
                     continue
                 
-                # Parse resume
+                # Parse resume to get raw text
                 file_ext = os.path.splitext(file.filename)[1].lower()
                 resume_text = resume_parser.parse_from_bytes(file_content, file_ext)
                 
@@ -109,11 +109,24 @@ def upload():
                     })
                     continue
                 
-                # Extract data
-                extracted_data = data_extractor.extract_all(resume_text)
+                # Save raw text FIRST to uploads/raw/{hash}.txt
+                # This ensures we have the exact raw text for analysis
+                raw_text_dir = os.path.join(app.config['UPLOAD_FOLDER'], 'raw')
+                os.makedirs(raw_text_dir, exist_ok=True)
+                raw_text_path = os.path.join(raw_text_dir, f"{file_hash}.txt")
+                with open(raw_text_path, 'w', encoding='utf-8') as f:
+                    f.write(resume_text)
                 
-                # Check for suspicious keywords
-                suspicious_keywords = data_extractor.check_suspicious_keywords(resume_text)
+                # Now use the raw text for all analysis
+                # Re-read to ensure we're using exactly what was saved
+                with open(raw_text_path, 'r', encoding='utf-8') as f:
+                    raw_text_for_analysis = f.read()
+                
+                # Extract data using the raw text
+                extracted_data = data_extractor.extract_all(raw_text_for_analysis)
+                
+                # Check for suspicious keywords using the raw text
+                suspicious_keywords = data_extractor.check_suspicious_keywords(raw_text_for_analysis)
                 suspicious_keywords_json = json.dumps(suspicious_keywords) if suspicious_keywords else None
                 
                 # Move file to permanent storage
@@ -125,13 +138,6 @@ def upload():
                 # Save file to permanent location
                 with open(permanent_file_path, 'wb') as f:
                     f.write(file_content)
-                
-                # Save raw text to uploads/raw/{hash}.txt
-                raw_text_dir = os.path.join(app.config['UPLOAD_FOLDER'], 'raw')
-                os.makedirs(raw_text_dir, exist_ok=True)
-                raw_text_path = os.path.join(raw_text_dir, f"{file_hash}.txt")
-                with open(raw_text_path, 'w', encoding='utf-8') as f:
-                    f.write(resume_text)
                 
                 # Insert into database
                 resume_id = db.insert_resume(

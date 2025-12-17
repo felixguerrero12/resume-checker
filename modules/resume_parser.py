@@ -14,6 +14,7 @@ class ResumeParser:
     def extract_text_from_pdf(file_path: str) -> Optional[str]:
         """
         Extract text from PDF file.
+        Uses PyPDF2 with improved text extraction.
         
         Args:
             file_path: Path to PDF file
@@ -27,10 +28,26 @@ class ResumeParser:
             text = ""
             with open(file_path, 'rb') as file:
                 pdf_reader = PyPDF2.PdfReader(file)
-                for page in pdf_reader.pages:
-                    text += page.extract_text() + "\n"
+                for page_num, page in enumerate(pdf_reader.pages):
+                    try:
+                        page_text = page.extract_text()
+                        if page_text:
+                            text += page_text + "\n"
+                    except Exception as e:
+                        print(f"Warning: Error extracting text from page {page_num + 1}: {str(e)}")
+                        continue
             
-            return text.strip()
+            # Clean up the text - preserve structure but normalize whitespace
+            # Keep newlines but normalize multiple spaces
+            lines = text.split('\n')
+            cleaned_lines = []
+            for line in lines:
+                # Remove excessive whitespace but keep single spaces
+                cleaned_line = ' '.join(line.split())
+                if cleaned_line:  # Only add non-empty lines
+                    cleaned_lines.append(cleaned_line)
+            
+            return '\n'.join(cleaned_lines).strip()
         except Exception as e:
             print(f"Error extracting text from PDF {file_path}: {str(e)}")
             return None
@@ -39,6 +56,7 @@ class ResumeParser:
     def extract_text_from_docx(file_path: str) -> Optional[str]:
         """
         Extract text from DOCX file.
+        Extracts from paragraphs and tables for better coverage.
         
         Args:
             file_path: Path to DOCX file
@@ -51,10 +69,33 @@ class ResumeParser:
             
             doc = Document(file_path)
             text = ""
-            for paragraph in doc.paragraphs:
-                text += paragraph.text + "\n"
             
-            return text.strip()
+            # Extract from paragraphs
+            for paragraph in doc.paragraphs:
+                para_text = paragraph.text.strip()
+                if para_text:
+                    text += para_text + "\n"
+            
+            # Also extract from tables (resumes often use tables)
+            for table in doc.tables:
+                for row in table.rows:
+                    row_text = []
+                    for cell in row.cells:
+                        cell_text = cell.text.strip()
+                        if cell_text:
+                            row_text.append(cell_text)
+                    if row_text:
+                        text += ' | '.join(row_text) + "\n"
+            
+            # Clean up - normalize whitespace but preserve structure
+            lines = text.split('\n')
+            cleaned_lines = []
+            for line in lines:
+                cleaned_line = ' '.join(line.split())  # Normalize spaces
+                if cleaned_line:
+                    cleaned_lines.append(cleaned_line)
+            
+            return '\n'.join(cleaned_lines).strip()
         except Exception as e:
             print(f"Error extracting text from DOCX {file_path}: {str(e)}")
             return None

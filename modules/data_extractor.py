@@ -14,18 +14,60 @@ class DataExtractor:
     def extract_email(text: str) -> Optional[str]:
         """
         Extract email address from text.
+        Uses multiple patterns to catch various email formats.
         
         Args:
-            text: Resume text
+            text: Resume text (raw text)
             
         Returns:
             Email address or None if not found
         """
-        # Common email pattern
-        email_pattern = r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b'
-        matches = re.findall(email_pattern, text)
-        if matches:
-            return matches[0]  # Return first match
+        # First, try standard email patterns on the raw text
+        email_patterns = [
+            # Standard email pattern (most common)
+            r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b',
+            # Email with subdomain
+            r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b',
+            # Email pattern without word boundaries (in case email is at start/end of line)
+            r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}',
+        ]
+        
+        # Try each pattern on original text
+        for pattern in email_patterns:
+            matches = re.findall(pattern, text, re.IGNORECASE)
+            if matches:
+                email = matches[0].strip()
+                # Basic validation
+                if '@' in email and '.' in email.split('@')[1] and len(email) > 5:
+                    return email
+        
+        # If no match, try handling emails with spaces (common PDF extraction issue)
+        # Look for patterns like "email @ domain . com" or "email@ domain.com"
+        spaced_email_patterns = [
+            r'[A-Za-z0-9._%+-]+\s*@\s*[A-Za-z0-9.\-]+\s*\.\s*[A-Za-z]{2,}',
+            r'[A-Za-z0-9._%+\-\s]+@[A-Za-z0-9.\-\s]+\.[A-Za-z\s]{2,}',
+        ]
+        
+        for pattern in spaced_email_patterns:
+            matches = re.findall(pattern, text, re.IGNORECASE)
+            if matches:
+                email = matches[0].strip()
+                # Remove all spaces from the email
+                email = email.replace(' ', '').replace('\n', '').replace('\t', '')
+                # Validate
+                if '@' in email and '.' in email.split('@')[1] and len(email) > 5:
+                    return email
+        
+        # Try replacing common OCR misreadings
+        # Replace common misread @ symbols
+        text_with_fixed_at = text.replace('©', '@').replace('®', '@').replace('@', '@')
+        for pattern in email_patterns[:2]:  # Use first two patterns
+            matches = re.findall(pattern, text_with_fixed_at, re.IGNORECASE)
+            if matches:
+                email = matches[0].strip()
+                if '@' in email and '.' in email.split('@')[1] and len(email) > 5:
+                    return email
+        
         return None
     
     @staticmethod
