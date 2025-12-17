@@ -59,7 +59,8 @@ class Database:
                 linkedin TEXT,
                 github TEXT,
                 file_hash TEXT NOT NULL UNIQUE,
-                file_path TEXT
+                file_path TEXT,
+                suspicious_keywords TEXT
             )
         """)
         
@@ -98,6 +99,16 @@ class Database:
         """)
         
         # Add file_path column if it doesn't exist (migration for existing databases)
+        try:
+            cursor.execute("ALTER TABLE resumes ADD COLUMN file_path TEXT")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+        
+        # Add suspicious_keywords column if it doesn't exist (migration for existing databases)
+        try:
+            cursor.execute("ALTER TABLE resumes ADD COLUMN suspicious_keywords TEXT")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
         try:
             cursor.execute("ALTER TABLE resumes ADD COLUMN file_path TEXT")
         except sqlite3.OperationalError:
@@ -157,7 +168,8 @@ class Database:
     
     def insert_resume(self, filename: str, file_hash: str, name: str = None, 
                      email: str = None, phone: str = None, address: str = None,
-                     linkedin: str = None, github: str = None, file_path: str = None) -> int:
+                     linkedin: str = None, github: str = None, file_path: str = None,
+                     suspicious_keywords: str = None) -> int:
         """
         Insert a new resume record.
         
@@ -171,6 +183,7 @@ class Database:
             linkedin: LinkedIn URL
             github: GitHub URL
             file_path: Path to stored resume file
+            suspicious_keywords: JSON string of suspicious keywords found
             
         Returns:
             ID of the inserted record
@@ -183,9 +196,9 @@ class Database:
         
         cursor = self.conn.cursor()
         cursor.execute("""
-            INSERT INTO resumes (filename, file_hash, name, email, phone, address, linkedin, github, file_path)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (filename, file_hash, name, email, phone, address, linkedin, github, file_path))
+            INSERT INTO resumes (filename, file_hash, name, email, phone, address, linkedin, github, file_path, suspicious_keywords)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (filename, file_hash, name, email, phone, address, linkedin, github, file_path, suspicious_keywords))
         
         self.conn.commit()
         return cursor.lastrowid

@@ -1,0 +1,8 @@
+{
+  "keywords": [
+    "react",
+    "bitcoin"
+  ],
+  "case_sensitive": false,
+  "description": "Keywords that are considered suspicious when found in resumes"
+}

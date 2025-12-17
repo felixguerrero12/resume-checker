@@ -69,6 +69,7 @@
             <th>Email</th>
             <th>Phone</th>
             <th>Tags</th>
+            <th>Suspicious Keywords</th>
             <th>Upload Date</th>
             <th>Actions</th>
         </tr>
@@ -87,9 +88,19 @@
                 <span class="tag">{{ tag.tag_name }}</span>
                 {% endfor %}
             </td>
+            <td>
+                {% if resume.suspicious_keywords and resume.suspicious_keywords|length > 0 %}
+                    {% for keyword in resume.suspicious_keywords %}
+                    <span class="tag" style="background-color: #e74c3c;">{{ keyword }}</span>
+                    {% endfor %}
+                {% else %}
+                    <span style="color: #999;">None</span>
+                {% endif %}
+            </td>
             <td>{{ resume.upload_date }}</td>
             <td>
                 <a href="/resume/{{ resume.id }}/view" target="_blank">View</a> |
+                <a href="/resume/{{ resume.id }}/raw" target="_blank">Raw Text</a> |
                 <a href="/resume/{{ resume.id }}/download">Download</a> |
                 <a href="/resumes?format=json&search={{ resume.file_hash }}" target="_blank">JSON</a> |
                 <a href="#" class="delete-link" data-resume-id="{{ resume.id }}" data-filename="{{ resume.filename }}" style="color: #e74c3c;">Delete</a>

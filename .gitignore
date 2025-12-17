@@ -48,6 +48,7 @@ database/*.sqlite3
 # Uploads (user-uploaded files)
 uploads/
 !uploads/.gitkeep
+!uploads/raw/.gitkeep
 
 # Environment variables
 .env

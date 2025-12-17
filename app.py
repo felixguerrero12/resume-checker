@@ -112,6 +112,10 @@ def upload():
                 # Extract data
                 extracted_data = data_extractor.extract_all(resume_text)
                 
+                # Check for suspicious keywords
+                suspicious_keywords = data_extractor.check_suspicious_keywords(resume_text)
+                suspicious_keywords_json = json.dumps(suspicious_keywords) if suspicious_keywords else None
+                
                 # Move file to permanent storage
                 permanent_storage_dir = os.path.join(app.config['UPLOAD_FOLDER'], 'resumes')
                 os.makedirs(permanent_storage_dir, exist_ok=True)
@@ -121,6 +125,13 @@ def upload():
                 # Save file to permanent location
                 with open(permanent_file_path, 'wb') as f:
                     f.write(file_content)
+                
+                # Save raw text to uploads/raw/{hash}.txt
+                raw_text_dir = os.path.join(app.config['UPLOAD_FOLDER'], 'raw')
+                os.makedirs(raw_text_dir, exist_ok=True)
+                raw_text_path = os.path.join(raw_text_dir, f"{file_hash}.txt")
+                with open(raw_text_path, 'w', encoding='utf-8') as f:
+                    f.write(resume_text)
                 
                 # Insert into database
                 resume_id = db.insert_resume(
@@ -132,7 +143,8 @@ def upload():
                     address=extracted_data.get('address'),
                     linkedin=extracted_data.get('linkedin'),
                     github=extracted_data.get('github'),
-                    file_path=permanent_file_path
+                    file_path=permanent_file_path,
+                    suspicious_keywords=suspicious_keywords_json
                 )
                 
                 results['processed'].append({
@@ -144,7 +156,8 @@ def upload():
                     'address': extracted_data.get('address'),
                     'linkedin': extracted_data.get('linkedin'),
                     'github': extracted_data.get('github'),
-                    'hash': file_hash
+                    'hash': file_hash,
+                    'suspicious_keywords': suspicious_keywords
                 })
                 
             except Exception as e:
@@ -191,9 +204,17 @@ def list_resumes():
             # Get all resumes
             resumes = db_instance.get_all_resumes()
         
-        # Get tags for each resume
+        # Get tags and parse suspicious keywords for each resume
         for resume in resumes:
             resume['tags'] = db_instance.get_tags_for_resume(resume['id'])
+            # Parse suspicious keywords from JSON string
+            if resume.get('suspicious_keywords'):
+                try:
+                    resume['suspicious_keywords'] = json.loads(resume['suspicious_keywords'])
+                except:
+                    resume['suspicious_keywords'] = []
+            else:
+                resume['suspicious_keywords'] = []
         
         if format_type == 'json':
             return jsonify(resumes)
@@ -239,9 +260,17 @@ def api_resumes():
         else:
             resumes = db_instance.get_all_resumes()
         
-        # Get tags for each resume
+        # Get tags and parse suspicious keywords for each resume
         for resume in resumes:
             resume['tags'] = db_instance.get_tags_for_resume(resume['id'])
+            # Parse suspicious keywords from JSON string
+            if resume.get('suspicious_keywords'):
+                try:
+                    resume['suspicious_keywords'] = json.loads(resume['suspicious_keywords'])
+                except:
+                    resume['suspicious_keywords'] = []
+            else:
+                resume['suspicious_keywords'] = []
         
         return jsonify(resumes)
     
@@ -343,9 +372,17 @@ def export_csv():
         else:
             resumes = db_instance.get_all_resumes()
         
-        # Get tags for each resume
+        # Get tags and parse suspicious keywords for each resume
         for resume in resumes:
             resume['tags'] = db_instance.get_tags_for_resume(resume['id'])
+            # Parse suspicious keywords from JSON string
+            if resume.get('suspicious_keywords'):
+                try:
+                    resume['suspicious_keywords'] = json.loads(resume['suspicious_keywords'])
+                except:
+                    resume['suspicious_keywords'] = []
+            else:
+                resume['suspicious_keywords'] = []
         
         # Create CSV
         output = StringIO()
@@ -402,9 +439,17 @@ def export_json():
         else:
             resumes = db_instance.get_all_resumes()
         
-        # Get tags for each resume
+        # Get tags and parse suspicious keywords for each resume
         for resume in resumes:
             resume['tags'] = db_instance.get_tags_for_resume(resume['id'])
+            # Parse suspicious keywords from JSON string
+            if resume.get('suspicious_keywords'):
+                try:
+                    resume['suspicious_keywords'] = json.loads(resume['suspicious_keywords'])
+                except:
+                    resume['suspicious_keywords'] = []
+            else:
+                resume['suspicious_keywords'] = []
         
         # Convert to JSON (handle datetime serialization)
         def default_serializer(obj):
@@ -470,6 +515,38 @@ def view_resume(resume_id):
         
         from flask import send_file
         return send_file(file_path)
+    
+    finally:
+        db_instance.close()
+
+
+@app.route('/resume/<int:resume_id>/raw')
+def view_raw_text(resume_id):
+    """View the raw text of the resume."""
+    db_instance = Database()
+    db_instance.connect()
+    
+    try:
+        resume = db_instance.get_resume_by_id(resume_id)
+        if not resume:
+            return jsonify({'error': 'Resume not found'}), 404
+        
+        file_hash = resume.get('file_hash')
+        if not file_hash:
+            return jsonify({'error': 'Resume hash not found'}), 404
+        
+        raw_text_path = os.path.join(app.config['UPLOAD_FOLDER'], 'raw', f"{file_hash}.txt")
+        if not os.path.exists(raw_text_path):
+            return jsonify({'error': 'Raw text file not found'}), 404
+        
+        with open(raw_text_path, 'r', encoding='utf-8') as f:
+            raw_text = f.read()
+        
+        return Response(
+            raw_text,
+            mimetype='text/plain',
+            headers={'Content-Disposition': f'inline; filename=resume_{resume_id}_raw.txt'}
+        )
     
     finally:
         db_instance.close()

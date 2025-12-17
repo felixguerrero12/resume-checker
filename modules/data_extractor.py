@@ -64,17 +64,20 @@ class DataExtractor:
         Returns:
             LinkedIn URL or None if not found
         """
-        # LinkedIn URL patterns
+        # LinkedIn URL patterns - using non-capturing groups and search() instead of findall()
         linkedin_patterns = [
-            r'https?://(www\.)?linkedin\.com/in/[\w-]+',
-            r'linkedin\.com/in/[\w-]+',
-            r'linkedin\.com/profile/view\?id=[\w-]+',
+            r'https?://(?:www\.)?linkedin\.com/in/[\w-]+(?:/)?',  # Full URL with protocol
+            r'linkedin\.com/in/[\w-]+(?:/)?',  # Without protocol
+            r'linkedin\.com/profile/view\?id=[\w-]+',  # Old profile format
+            r'linkedin\.com/pub/[\w/-]+',  # Public profile format
         ]
         
         for pattern in linkedin_patterns:
-            matches = re.findall(pattern, text, re.IGNORECASE)
-            if matches:
-                url = matches[0]
+            match = re.search(pattern, text, re.IGNORECASE)
+            if match:
+                url = match.group(0)
+                # Clean up trailing slashes
+                url = url.rstrip('/')
                 # Ensure it starts with http:// or https://
                 if not url.startswith('http'):
                     url = 'https://' + url
@@ -92,16 +95,19 @@ class DataExtractor:
         Returns:
             GitHub URL or None if not found
         """
-        # GitHub URL patterns
+        # GitHub URL patterns - using non-capturing groups and search() instead of findall()
         github_patterns = [
-            r'https?://(www\.)?github\.com/[\w-]+',
-            r'github\.com/[\w-]+',
+            r'https?://(?:www\.)?github\.com/[\w-]+(?:/)?',  # Full URL with protocol
+            r'github\.com/[\w-]+(?:/)?',  # Without protocol
+            r'github\.com/[\w-]+/[\w-]+',  # Repository format (github.com/username/repo)
         ]
         
         for pattern in github_patterns:
-            matches = re.findall(pattern, text, re.IGNORECASE)
-            if matches:
-                url = matches[0]
+            match = re.search(pattern, text, re.IGNORECASE)
+            if match:
+                url = match.group(0)
+                # Clean up trailing slashes
+                url = url.rstrip('/')
                 # Ensure it starts with http:// or https://
                 if not url.startswith('http'):
                     url = 'https://' + url
@@ -168,6 +174,45 @@ class DataExtractor:
                 return line
         
         return None
+    
+    @staticmethod
+    def check_suspicious_keywords(text: str, keywords_file: str = 'suspicious_keywords.json') -> list:
+        """
+        Check if resume text contains any suspicious keywords.
+        
+        Args:
+            text: Resume text
+            keywords_file: Path to JSON file containing suspicious keywords
+            
+        Returns:
+            List of suspicious keywords found in the text
+        """
+        import json
+        import os
+        
+        found_keywords = []
+        
+        # Load keywords from config file
+        if not os.path.exists(keywords_file):
+            return found_keywords
+        
+        try:
+            with open(keywords_file, 'r', encoding='utf-8') as f:
+                config = json.load(f)
+                keywords = config.get('keywords', [])
+                case_sensitive = config.get('case_sensitive', False)
+            
+            # Check each keyword
+            search_text = text if case_sensitive else text.lower()
+            for keyword in keywords:
+                search_keyword = keyword if case_sensitive else keyword.lower()
+                if search_keyword in search_text:
+                    found_keywords.append(keyword)
+        
+        except Exception as e:
+            print(f"Error loading suspicious keywords: {str(e)}")
+        
+        return found_keywords
     
     @staticmethod
     def extract_all(text: str) -> Dict[str, Optional[str]]:
