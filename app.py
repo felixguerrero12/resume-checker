@@ -558,6 +558,40 @@ def view_raw_text(resume_id):
         db_instance.close()
 
 
+@app.route('/api/resume/<int:resume_id>/raw-text')
+def get_raw_text_json(resume_id):
+    """Get raw text as JSON for search purposes."""
+    db_instance = Database()
+    db_instance.connect()
+    
+    try:
+        resume = db_instance.get_resume_by_id(resume_id)
+        if not resume:
+            return jsonify({'error': 'Resume not found'}), 404
+        
+        file_hash = resume.get('file_hash')
+        if not file_hash:
+            return jsonify({'error': 'Resume hash not found'}), 404
+        
+        raw_text_path = os.path.join(app.config['UPLOAD_FOLDER'], 'raw', f"{file_hash}.txt")
+        if not os.path.exists(raw_text_path):
+            return jsonify({'raw_text': ''})  # Return empty if file doesn't exist
+        
+        with open(raw_text_path, 'r', encoding='utf-8') as f:
+            raw_text = f.read()
+        
+        return jsonify({
+            'resume_id': resume_id,
+            'raw_text': raw_text.lower()  # Return lowercase for case-insensitive search
+        })
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    
+    finally:
+        db_instance.close()
+
+
 @app.route('/health')
 def health():
     """Health check endpoint."""

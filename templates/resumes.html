@@ -2,38 +2,109 @@
 
 {% block title %}View Resumes - Resume Checker{% endblock %}
 
+{% block extra_css %}
+<style>
+    #search {
+        padding: 8px;
+        font-size: 14px;
+    }
+    
+    #searchCount {
+        display: block;
+        margin-top: 5px;
+    }
+    
+    #searchForm {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    
+    #searchForm .form-group {
+        display: flex;
+        flex-direction: column;
+    }
+    
+    #searchForm label {
+        margin-bottom: 5px;
+        font-weight: bold;
+        font-size: 14px;
+    }
+    
+    .resume-row {
+        transition: opacity 0.2s ease;
+    }
+    
+    .resume-row[style*="display: none"] {
+        display: none !important;
+    }
+    
+    .highlight {
+        background-color: #ffeb3b;
+        padding: 2px 4px;
+        border-radius: 2px;
+        font-weight: bold;
+    }
+    
+    .no-results {
+        text-align: center;
+        padding: 40px;
+        color: #999;
+        font-style: italic;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <h2>Resume List</h2>
 
 <!-- Search and Filter -->
 <div style="margin-bottom: 20px; padding: 20px; background-color: #f8f9fa; border-radius: 5px;">
-    <form method="GET" action="/resumes" style="display: flex; gap: 10px; align-items: end; flex-wrap: wrap;">
-        <div class="form-group" style="margin: 0;">
-            <label for="search">Search:</label>
-            <input type="search" id="search" name="search" placeholder="Search by filename, name, email, phone, hash..." value="{{ search_term }}">
+    <form method="GET" action="/resumes" id="searchForm">
+        <!-- First Row: Search and Tag Filter -->
+        <div style="display: flex; gap: 15px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px;">
+            <div class="form-group" style="margin: 0; flex: 1; min-width: 300px;">
+                <label for="search">Search (Real-time):</label>
+                <input type="search" id="search" name="search" placeholder="Search by filename, name, email, phone, tags, keywords..." value="{{ search_term }}" autocomplete="off" style="width: 100%;">
+            </div>
+            
+            <div class="form-group" style="margin: 0;">
+                <label for="tag">Filter by Tag:</label>
+                <select id="tag" name="tag" onchange="applyFilters()" style="min-width: 150px;">
+                    <option value="">All Tags</option>
+                    {% for tag in all_tags %}
+                    <option value="{{ tag.tag_name }}" {% if tag_filter == tag.tag_name %}selected{% endif %}>{{ tag.tag_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            
+            <div style="display: flex; gap: 10px; align-items: flex-end;">
+                <button type="submit" style="display: none;">Server Search</button>
+                <a href="/resumes"><button type="button" onclick="clearFilters()">Clear</button></a>
+            </div>
         </div>
         
-        <div class="form-group" style="margin: 0;">
-            <label for="tag">Filter by Tag:</label>
-            <select id="tag" name="tag">
-                <option value="">All Tags</option>
-                {% for tag in all_tags %}
-                <option value="{{ tag.tag_name }}" {% if tag_filter == tag.tag_name %}selected{% endif %}>{{ tag.tag_name }}</option>
-                {% endfor %}
-            </select>
+        <!-- Second Row: Raw Text Checkbox and Export Buttons -->
+        <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap; justify-content: space-between;">
+            <div>
+                <label style="font-size: 13px; font-weight: normal; cursor: pointer; display: flex; align-items: center;">
+                    <input type="checkbox" id="searchRawText" onchange="toggleRawTextSearch()" style="margin-right: 5px;">
+                    Include raw text content in search
+                </label>
+            </div>
+            
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <a href="/resumes?format=json{% if search_term %}&search={{ search_term }}{% endif %}{% if tag_filter %}&tag={{ tag_filter }}{% endif %}" target="_blank">
+                    <button type="button">View as JSON</button>
+                </a>
+                <a href="/export/csv{% if search_term %}?search={{ search_term }}{% endif %}{% if tag_filter %}{% if search_term %}&{% else %}?{% endif %}tag={{ tag_filter }}{% endif %}">
+                    <button type="button" class="btn-success">Download CSV</button>
+                </a>
+                <a href="/export/json{% if search_term %}?search={{ search_term }}{% endif %}{% if tag_filter %}{% if search_term %}&{% else %}?{% endif %}tag={{ tag_filter }}{% endif %}">
+                    <button type="button" class="btn-success">Download JSON</button>
+                </a>
+            </div>
         </div>
-        
-        <button type="submit">Search/Filter</button>
-        <a href="/resumes"><button type="button">Clear</button></a>
-        <a href="/resumes?format=json{% if search_term %}&search={{ search_term }}{% endif %}{% if tag_filter %}&tag={{ tag_filter }}{% endif %}" target="_blank">
-            <button type="button">View as JSON</button>
-        </a>
-        <a href="/export/csv{% if search_term %}?search={{ search_term }}{% endif %}{% if tag_filter %}{% if search_term %}&{% else %}?{% endif %}tag={{ tag_filter }}{% endif %}">
-            <button type="button" class="btn-success">Download CSV</button>
-        </a>
-        <a href="/export/json{% if search_term %}?search={{ search_term }}{% endif %}{% if tag_filter %}{% if search_term %}&{% else %}?{% endif %}tag={{ tag_filter }}{% endif %}">
-            <button type="button" class="btn-success">Download JSON</button>
-        </a>
     </form>
 </div>
 
@@ -58,8 +129,11 @@
 
 <!-- Resumes Table -->
 {% if resumes %}
-<p>Found {{ resumes|length }} resume(s)</p>
-<table>
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
+    <p id="resultCount" style="margin: 0;">Found <span id="visibleCount">{{ resumes|length }}</span> of {{ resumes|length }} resume(s)</p>
+    <small id="searchCount" style="display: none; color: #666; font-size: 12px; font-style: italic;"></small>
+</div>
+<table id="resumesTable">
     <thead>
         <tr>
             <th><input type="checkbox" id="selectAllCheckbox" onchange="toggleAll()"></th>
@@ -74,9 +148,21 @@
             <th>Actions</th>
         </tr>
     </thead>
-    <tbody>
+    <tbody id="resumesTableBody">
         {% for resume in resumes %}
-        <tr>
+        <tr class="resume-row" 
+            data-id="{{ resume.id }}"
+            data-filename="{{ resume.filename|lower }}"
+            data-name="{{ (resume.name or '')|lower }}"
+            data-email="{{ (resume.email or '')|lower }}"
+            data-phone="{{ (resume.phone or '')|lower }}"
+            data-address="{{ (resume.address or '')|lower }}"
+            data-linkedin="{{ (resume.linkedin or '')|lower }}"
+            data-github="{{ (resume.github or '')|lower }}"
+            data-hash="{{ (resume.file_hash or '')|lower }}"
+            data-tags="{% for tag in resume.tags %}{{ tag.tag_name|lower }} {% endfor %}"
+            data-keywords="{% if resume.suspicious_keywords %}{% for keyword in resume.suspicious_keywords %}{{ keyword|lower }} {% endfor %}{% endif %}"
+            data-date="{{ resume.upload_date|lower }}">
             <td><input type="checkbox" class="resume-checkbox" value="{{ resume.id }}"></td>
             <td>{{ resume.id }}</td>
             <td>{{ resume.filename }}</td>
@@ -109,6 +195,10 @@
         {% endfor %}
     </tbody>
 </table>
+<div id="noResults" class="no-results" style="display: none;">
+    <p>No resumes match your search criteria.</p>
+    <p><a href="javascript:clearFilters()">Clear filters</a> to see all resumes.</p>
+</div>
 {% else %}
 <div class="info">
     <p>No resumes found. <a href="/">Upload some resumes</a> to get started.</p>
@@ -116,8 +206,59 @@
 {% endif %}
 
 <script>
-// Handle individual delete links
+// Full-text search functionality
+let allResumes = [];
+let currentTagFilter = '';
+let rawTextCache = {}; // Cache for raw text content
+let searchRawTextEnabled = false;
+
+// Initialize search on page load
 document.addEventListener('DOMContentLoaded', function() {
+    // Store all resume rows
+    const rows = document.querySelectorAll('.resume-row');
+    allResumes = Array.from(rows);
+    
+    // Get initial tag filter
+    const tagSelect = document.getElementById('tag');
+    if (tagSelect) {
+        currentTagFilter = tagSelect.value;
+    }
+    
+    // Get initial raw text search setting
+    const rawTextCheckbox = document.getElementById('searchRawText');
+    if (rawTextCheckbox) {
+        searchRawTextEnabled = rawTextCheckbox.checked;
+    }
+    
+    // Set up real-time search with debounce
+    const searchInput = document.getElementById('search');
+    let searchTimeout = null;
+    if (searchInput) {
+        searchInput.addEventListener('input', function() {
+            // Clear previous timeout
+            if (searchTimeout) {
+                clearTimeout(searchTimeout);
+            }
+            
+            // Debounce: wait 300ms after user stops typing
+            searchTimeout = setTimeout(function() {
+                applyFilters();
+            }, 300);
+        });
+        
+        // Also trigger on Enter (but don't submit form)
+        searchInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (searchTimeout) {
+                    clearTimeout(searchTimeout);
+                }
+                applyFilters();
+            }
+        });
+    }
+    
+    // Handle individual delete links
     document.querySelectorAll('.delete-link').forEach(link => {
         link.addEventListener('click', function(e) {
             e.preventDefault();
@@ -126,12 +267,213 @@ document.addEventListener('DOMContentLoaded', function() {
             deleteResume(resumeId, filename);
         });
     });
+    
+    // Apply initial filters if search term exists
+    if (searchInput && searchInput.value) {
+        applyFilters();
+    }
 });
+
+function toggleRawTextSearch() {
+    const checkbox = document.getElementById('searchRawText');
+    searchRawTextEnabled = checkbox ? checkbox.checked : false;
+    
+    // Clear cache when toggling off
+    if (!searchRawTextEnabled) {
+        rawTextCache = {};
+    }
+    
+    // Re-apply filters
+    applyFilters();
+}
+
+async function getRawText(resumeId) {
+    // Check cache first
+    if (rawTextCache[resumeId]) {
+        return rawTextCache[resumeId];
+    }
+    
+    // Fetch from API
+    try {
+        const response = await fetch(`/api/resume/${resumeId}/raw-text`);
+        const data = await response.json();
+        if (data.raw_text) {
+            rawTextCache[resumeId] = data.raw_text;
+            return data.raw_text;
+        }
+    } catch (error) {
+        console.error(`Error fetching raw text for resume ${resumeId}:`, error);
+    }
+    
+    return '';
+}
+
+async function applyFilters() {
+    const searchInput = document.getElementById('search');
+    const tagSelect = document.getElementById('tag');
+    const searchTerm = searchInput ? searchInput.value.toLowerCase().trim() : '';
+    const tagFilter = tagSelect ? tagSelect.value : '';
+    
+    currentTagFilter = tagFilter;
+    
+    let visibleCount = 0;
+    
+    // First pass: filter by tag and basic fields (fast)
+    const candidateRows = [];
+    for (const row of allResumes) {
+        let matches = true;
+        
+        // Apply tag filter
+        if (tagFilter) {
+            const tags = row.getAttribute('data-tags') || '';
+            if (!tags.includes(tagFilter.toLowerCase())) {
+                matches = false;
+            }
+        }
+        
+        // If no search term, just show/hide based on tag filter
+        if (!searchTerm) {
+            if (matches) {
+                row.style.display = '';
+                visibleCount++;
+            } else {
+                row.style.display = 'none';
+            }
+            continue;
+        }
+        
+        // If we have a search term, check basic fields first
+        if (matches) {
+            const basicSearchableText = [
+                row.getAttribute('data-filename') || '',
+                row.getAttribute('data-name') || '',
+                row.getAttribute('data-email') || '',
+                row.getAttribute('data-phone') || '',
+                row.getAttribute('data-address') || '',
+                row.getAttribute('data-linkedin') || '',
+                row.getAttribute('data-github') || '',
+                row.getAttribute('data-hash') || '',
+                row.getAttribute('data-tags') || '',
+                row.getAttribute('data-keywords') || '',
+                row.getAttribute('data-date') || '',
+                row.getAttribute('data-id') || ''
+            ].join(' ');
+            
+            const searchWords = searchTerm.split(/\s+/).filter(word => word.length > 0);
+            const basicMatch = searchWords.every(word => basicSearchableText.includes(word));
+            
+            if (basicMatch) {
+                // Matches in basic fields - show immediately
+                row.style.display = '';
+                visibleCount++;
+            } else if (searchRawTextEnabled) {
+                // Didn't match basic fields, but raw text search is enabled - check raw text
+                candidateRows.push(row);
+            } else {
+                // No match and raw text search disabled
+                row.style.display = 'none';
+            }
+        } else {
+            row.style.display = 'none';
+        }
+    }
+    
+    // Second pass: check raw text for candidates (only if raw text search is enabled)
+    if (searchRawTextEnabled && candidateRows.length > 0 && searchTerm) {
+        const searchWords = searchTerm.split(/\s+/).filter(word => word.length > 0);
+        
+        // Fetch raw text for candidate rows in parallel
+        const rawTextPromises = candidateRows.map(async (row) => {
+            const resumeId = parseInt(row.getAttribute('data-id'));
+            if (resumeId) {
+                const rawText = await getRawText(resumeId);
+                return { row, rawText };
+            }
+            return { row, rawText: '' };
+        });
+        
+        const rawTextResults = await Promise.all(rawTextPromises);
+        
+        // Check if search term matches in raw text
+        for (const { row, rawText } of rawTextResults) {
+            const allWordsMatch = searchWords.every(word => rawText.includes(word));
+            if (allWordsMatch) {
+                row.style.display = '';
+                visibleCount++;
+            } else {
+                row.style.display = 'none';
+            }
+        }
+    }
+    
+    // Update count display
+    const visibleCountEl = document.getElementById('visibleCount');
+    const searchCountEl = document.getElementById('searchCount');
+    const noResultsEl = document.getElementById('noResults');
+    const totalCount = allResumes.length;
+    
+    if (visibleCountEl) {
+        visibleCountEl.textContent = visibleCount;
+    }
+    
+    if (searchCountEl) {
+        if (searchTerm || tagFilter) {
+            const searchType = searchRawTextEnabled && searchTerm ? ' (including raw text)' : '';
+            searchCountEl.textContent = `Filtered: ${visibleCount} of ${totalCount}${searchType}`;
+            searchCountEl.style.display = 'inline-block';
+        } else {
+            searchCountEl.style.display = 'none';
+        }
+    }
+    
+    // Show/hide no results message
+    if (noResultsEl) {
+        if (visibleCount === 0 && totalCount > 0) {
+            noResultsEl.style.display = 'block';
+        } else {
+            noResultsEl.style.display = 'none';
+        }
+    }
+    
+    // Update select all checkbox state
+    updateSelectAllState();
+}
+
+function clearFilters() {
+    const searchInput = document.getElementById('search');
+    const tagSelect = document.getElementById('tag');
+    
+    if (searchInput) {
+        searchInput.value = '';
+    }
+    if (tagSelect) {
+        tagSelect.value = '';
+    }
+    
+    applyFilters();
+}
+
+function updateSelectAllState() {
+    const visibleCheckboxes = document.querySelectorAll('.resume-checkbox:not([style*="display: none"])');
+    const checkedVisible = document.querySelectorAll('.resume-checkbox:not([style*="display: none"]):checked');
+    const selectAllCheckbox = document.getElementById('selectAllCheckbox');
+    
+    if (selectAllCheckbox && visibleCheckboxes.length > 0) {
+        selectAllCheckbox.checked = checkedVisible.length === visibleCheckboxes.length;
+        selectAllCheckbox.indeterminate = checkedVisible.length > 0 && checkedVisible.length < visibleCheckboxes.length;
+    }
+}
 
 function toggleAll() {
     const selectAll = document.getElementById('selectAllCheckbox').checked;
+    // Only toggle visible checkboxes
     const checkboxes = document.querySelectorAll('.resume-checkbox');
-    checkboxes.forEach(cb => cb.checked = selectAll);
+    checkboxes.forEach(cb => {
+        const row = cb.closest('tr');
+        if (row && row.style.display !== 'none') {
+            cb.checked = selectAll;
+        }
+    });
 }
 
 function selectAll() {
@@ -145,8 +487,14 @@ function deselectAll() {
 }
 
 function getSelectedResumeIds() {
+    // Only get selected checkboxes from visible rows
     const checkboxes = document.querySelectorAll('.resume-checkbox:checked');
-    return Array.from(checkboxes).map(cb => parseInt(cb.value));
+    return Array.from(checkboxes)
+        .filter(cb => {
+            const row = cb.closest('tr');
+            return row && row.style.display !== 'none';
+        })
+        .map(cb => parseInt(cb.value));
 }
 
 function showTagDialog() {
