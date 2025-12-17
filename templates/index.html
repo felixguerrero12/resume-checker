@@ -1,0 +1,343 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Resumes - Resume Checker{% endblock %}
+
+{% block extra_css %}
+<style>
+    .drop-zone {
+        border: 3px dashed #3498db;
+        border-radius: 10px;
+        padding: 40px;
+        text-align: center;
+        background-color: #f8f9fa;
+        transition: all 0.3s ease;
+        cursor: pointer;
+        margin: 20px 0;
+    }
+    
+    .drop-zone:hover {
+        background-color: #e9ecef;
+        border-color: #2980b9;
+    }
+    
+    .drop-zone.drag-over {
+        background-color: #d1ecf1;
+        border-color: #1abc9c;
+        border-style: solid;
+    }
+    
+    .drop-zone p {
+        margin: 10px 0;
+        font-size: 18px;
+        color: #555;
+    }
+    
+    .drop-zone small {
+        display: block;
+        margin-top: 10px;
+        color: #777;
+    }
+    
+    #fileList {
+        margin-top: 20px;
+        padding: 15px;
+        background-color: #f8f9fa;
+        border-radius: 5px;
+        display: none;
+    }
+    
+    #fileList ul {
+        list-style-type: none;
+        padding: 0;
+        margin: 0;
+    }
+    
+    #fileList li {
+        padding: 8px;
+        margin: 5px 0;
+        background-color: white;
+        border-radius: 3px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    
+    #fileList li button {
+        background-color: #e74c3c;
+        padding: 5px 10px;
+        font-size: 12px;
+    }
+    
+    #fileInput {
+        display: none;
+    }
+    
+    .btn-link {
+        display: inline-block;
+        margin-top: 10px;
+        text-decoration: none;
+        background-color: #3498db;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        cursor: pointer;
+        border-radius: 3px;
+        font-size: 16px;
+        transition: background-color 0.3s;
+    }
+    
+    .btn-link:hover {
+        background-color: #2980b9;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<h2>Upload Resume Files</h2>
+<p>Upload PDF or DOC/DOCX files to extract information and store in the database.</p>
+
+<form id="uploadForm" method="POST" enctype="multipart/form-data">
+    <div class="drop-zone" id="dropZone">
+        <p>📁 Drag and drop files here</p>
+        <p><strong>OR</strong></p>
+        <p>Click to select files</p>
+        <small>Supports PDF, DOC, DOCX files (multiple files allowed)</small>
+    </div>
+    
+    <input type="file" id="fileInput" name="files" multiple accept=".pdf,.doc,.docx">
+    
+    <div id="fileList"></div>
+    
+    <button type="submit" id="submitBtn" style="display: none;">Upload and Process</button>
+    
+    <!-- Progress Container -->
+    <div id="progressContainer" class="progress-container">
+        <h3>Processing Files...</h3>
+        <div class="progress-bar-container">
+            <div id="progressBar" class="progress-bar">0%</div>
+        </div>
+        <div id="progressStatus" class="progress-status">Initializing...</div>
+        <div id="progressResults" style="margin-top: 20px;"></div>
+    </div>
+</form>
+
+<div class="info">
+    <strong>Note:</strong> 
+    <ul style="margin-top: 10px; margin-left: 20px;">
+        <li>Files are checked for duplicates before processing</li>
+        <li>Only new files will be processed and stored</li>
+        <li>Maximum file size: 16MB per file</li>
+    </ul>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const fileList = document.getElementById('fileList');
+const submitBtn = document.getElementById('submitBtn');
+let selectedFiles = [];
+
+// Click to select files
+dropZone.addEventListener('click', () => {
+    fileInput.click();
+});
+
+// Handle file input change
+fileInput.addEventListener('change', (e) => {
+    handleFiles(Array.from(e.target.files));
+});
+
+// Drag and drop events
+dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('drag-over');
+});
+
+dropZone.addEventListener('dragleave', () => {
+    dropZone.classList.remove('drag-over');
+});
+
+dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    
+    const files = Array.from(e.dataTransfer.files);
+    handleFiles(files);
+});
+
+// Handle selected files
+function handleFiles(files) {
+    // Filter only PDF, DOC, DOCX files
+    const allowedTypes = ['application/pdf', 'application/msword', 
+                         'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+    const validFiles = files.filter(file => {
+        const extension = file.name.split('.').pop().toLowerCase();
+        return ['pdf', 'doc', 'docx'].includes(extension);
+    });
+    
+    // Add to selected files
+    validFiles.forEach(file => {
+        if (!selectedFiles.find(f => f.name === file.name && f.size === file.size)) {
+            selectedFiles.push(file);
+        }
+    });
+    
+    // Update DataTransfer for form submission
+    updateFileInput();
+    updateFileList();
+}
+
+// Update file input
+function updateFileInput() {
+    const dataTransfer = new DataTransfer();
+    selectedFiles.forEach(file => {
+        dataTransfer.items.add(file);
+    });
+    fileInput.files = dataTransfer.files;
+}
+
+// Update file list display
+function updateFileList() {
+    if (selectedFiles.length === 0) {
+        fileList.style.display = 'none';
+        submitBtn.style.display = 'none';
+        return;
+    }
+    
+    fileList.style.display = 'block';
+    submitBtn.style.display = 'block';
+    
+    const ul = document.createElement('ul');
+    selectedFiles.forEach((file, index) => {
+        const li = document.createElement('li');
+        li.innerHTML = `
+            <span>${file.name} (${formatFileSize(file.size)})</span>
+            <button type="button" onclick="removeFile(${index})">Remove</button>
+        `;
+        ul.appendChild(li);
+    });
+    
+    fileList.innerHTML = '';
+    fileList.appendChild(ul);
+}
+
+// Remove file from selection
+function removeFile(index) {
+    selectedFiles.splice(index, 1);
+    updateFileInput();
+    updateFileList();
+}
+
+// Format file size
+function formatFileSize(bytes) {
+    if (bytes === 0) return '0 Bytes';
+    const k = 1024;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+}
+
+// Handle form submission with synchronous processing
+document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    // Only process if the submit button was actually clicked
+    if (e.submitter && e.submitter.id !== 'submitBtn') {
+        return;
+    }
+    
+    if (selectedFiles.length === 0) {
+        alert('Please select files to upload.');
+        return;
+    }
+    
+    // Update file input
+    updateFileInput();
+    
+    const formData = new FormData();
+    selectedFiles.forEach(file => {
+        formData.append('files', file);
+    });
+    
+    // Show progress container
+    const progressContainer = document.getElementById('progressContainer');
+    const progressBar = document.getElementById('progressBar');
+    const progressStatus = document.getElementById('progressStatus');
+    const progressResults = document.getElementById('progressResults');
+    const submitBtn = document.getElementById('submitBtn');
+    
+    progressContainer.style.display = 'block';
+    submitBtn.disabled = true;
+    progressBar.style.width = '0%';
+    progressBar.textContent = '0%';
+    progressStatus.textContent = 'Uploading and processing files...';
+    
+    try {
+        // Upload and process files (synchronous)
+        const uploadResponse = await fetch('/upload', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const uploadData = await uploadResponse.json();
+        
+        if (uploadData.error) {
+            throw new Error(uploadData.error);
+        }
+        
+        // Processing is complete
+        progressBar.style.width = '100%';
+        progressBar.textContent = '100%';
+        progressStatus.textContent = 'Processing complete!';
+        submitBtn.disabled = false;
+        
+        // Show results
+        if (uploadData.results) {
+            const results = uploadData.results;
+            const summary = `
+                <div style="margin-top: 20px; padding: 15px; background-color: #f8f9fa; border-radius: 5px;">
+                    <h4>Processing Summary</h4>
+                    <p><strong>Total Files:</strong> ${results.total_files || 0}</p>
+                    <p><strong>Processed:</strong> ${results.processed?.length || 0}</p>
+                    <p><strong>Duplicates:</strong> ${results.duplicates?.length || 0}</p>
+                    <p><strong>Errors:</strong> ${results.errors?.length || 0}</p>
+                    ${results.errors?.length > 0 ? `
+                        <details style="margin-top: 10px;">
+                            <summary style="cursor: pointer; color: #e74c3c;">View Errors</summary>
+                            <ul style="margin-top: 5px; margin-left: 20px;">
+                                ${results.errors.map(e => `<li>${e.filename}: ${e.error}</li>`).join('')}
+                            </ul>
+                        </details>
+                    ` : ''}
+                    <a href="/resumes" class="btn-link" onclick="event.stopPropagation(); return true;">View All Resumes</a>
+                </div>
+            `;
+            progressResults.innerHTML = summary;
+            
+            // Ensure the link doesn't trigger form submission
+            const viewResumesLink = progressResults.querySelector('a.btn-link');
+            if (viewResumesLink) {
+                viewResumesLink.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    // Allow default navigation behavior
+                });
+            }
+        }
+        
+        // Clear selected files
+        selectedFiles = [];
+        updateFileInput();
+        updateFileList();
+        
+    } catch (error) {
+        progressStatus.textContent = 'Error: ' + error.message;
+        progressBar.style.width = '0%';
+        progressBar.textContent = '0%';
+        submitBtn.disabled = false;
+    }
+});
+</script>
+{% endblock %}
+

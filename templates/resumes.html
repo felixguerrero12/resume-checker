@@ -1,0 +1,257 @@
+{% extends "base.html" %}
+
+{% block title %}View Resumes - Resume Checker{% endblock %}
+
+{% block content %}
+<h2>Resume List</h2>
+
+<!-- Search and Filter -->
+<div style="margin-bottom: 20px; padding: 20px; background-color: #f8f9fa; border-radius: 5px;">
+    <form method="GET" action="/resumes" style="display: flex; gap: 10px; align-items: end; flex-wrap: wrap;">
+        <div class="form-group" style="margin: 0;">
+            <label for="search">Search:</label>
+            <input type="search" id="search" name="search" placeholder="Search by filename, name, email, phone, hash..." value="{{ search_term }}">
+        </div>
+        
+        <div class="form-group" style="margin: 0;">
+            <label for="tag">Filter by Tag:</label>
+            <select id="tag" name="tag">
+                <option value="">All Tags</option>
+                {% for tag in all_tags %}
+                <option value="{{ tag.tag_name }}" {% if tag_filter == tag.tag_name %}selected{% endif %}>{{ tag.tag_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <button type="submit">Search/Filter</button>
+        <a href="/resumes"><button type="button">Clear</button></a>
+        <a href="/resumes?format=json{% if search_term %}&search={{ search_term }}{% endif %}{% if tag_filter %}&tag={{ tag_filter }}{% endif %}" target="_blank">
+            <button type="button">View as JSON</button>
+        </a>
+        <a href="/export/csv{% if search_term %}?search={{ search_term }}{% endif %}{% if tag_filter %}{% if search_term %}&{% else %}?{% endif %}tag={{ tag_filter }}{% endif %}">
+            <button type="button" class="btn-success">Download CSV</button>
+        </a>
+        <a href="/export/json{% if search_term %}?search={{ search_term }}{% endif %}{% if tag_filter %}{% if search_term %}&{% else %}?{% endif %}tag={{ tag_filter }}{% endif %}">
+            <button type="button" class="btn-success">Download JSON</button>
+        </a>
+    </form>
+</div>
+
+<!-- Bulk Actions -->
+<div style="margin-bottom: 20px;">
+    <button onclick="selectAll()">Select All</button>
+    <button onclick="deselectAll()">Deselect All</button>
+    <button onclick="showTagDialog()" class="btn-success">Add Tags to Selected</button>
+    <button onclick="deleteSelected()" class="btn-danger">Delete Selected</button>
+</div>
+
+<!-- Tag Dialog (hidden by default) -->
+<div id="tagDialog" style="display: none; margin: 20px 0; padding: 20px; background-color: #f8f9fa; border-radius: 5px;">
+    <h3>Add Tags to Selected Resumes</h3>
+    <div class="form-group">
+        <label for="tagInput">Tag names (comma-separated):</label>
+        <input type="text" id="tagInput" placeholder="e.g., developer, python, senior">
+    </div>
+    <button onclick="addTagsToSelected()">Add Tags</button>
+    <button onclick="hideTagDialog()">Cancel</button>
+</div>
+
+<!-- Resumes Table -->
+{% if resumes %}
+<p>Found {{ resumes|length }} resume(s)</p>
+<table>
+    <thead>
+        <tr>
+            <th><input type="checkbox" id="selectAllCheckbox" onchange="toggleAll()"></th>
+            <th>ID</th>
+            <th>Filename</th>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Phone</th>
+            <th>Tags</th>
+            <th>Upload Date</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for resume in resumes %}
+        <tr>
+            <td><input type="checkbox" class="resume-checkbox" value="{{ resume.id }}"></td>
+            <td>{{ resume.id }}</td>
+            <td>{{ resume.filename }}</td>
+            <td>{{ resume.name or 'N/A' }}</td>
+            <td>{{ resume.email or 'N/A' }}</td>
+            <td>{{ resume.phone or 'N/A' }}</td>
+            <td>
+                {% for tag in resume.tags %}
+                <span class="tag">{{ tag.tag_name }}</span>
+                {% endfor %}
+            </td>
+            <td>{{ resume.upload_date }}</td>
+            <td>
+                <a href="/resume/{{ resume.id }}/view" target="_blank">View</a> |
+                <a href="/resume/{{ resume.id }}/download">Download</a> |
+                <a href="/resumes?format=json&search={{ resume.file_hash }}" target="_blank">JSON</a> |
+                <a href="#" class="delete-link" data-resume-id="{{ resume.id }}" data-filename="{{ resume.filename }}" style="color: #e74c3c;">Delete</a>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="info">
+    <p>No resumes found. <a href="/">Upload some resumes</a> to get started.</p>
+</div>
+{% endif %}
+
+<script>
+// Handle individual delete links
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.delete-link').forEach(link => {
+        link.addEventListener('click', function(e) {
+            e.preventDefault();
+            const resumeId = parseInt(this.getAttribute('data-resume-id'));
+            const filename = this.getAttribute('data-filename');
+            deleteResume(resumeId, filename);
+        });
+    });
+});
+
+function toggleAll() {
+    const selectAll = document.getElementById('selectAllCheckbox').checked;
+    const checkboxes = document.querySelectorAll('.resume-checkbox');
+    checkboxes.forEach(cb => cb.checked = selectAll);
+}
+
+function selectAll() {
+    document.getElementById('selectAllCheckbox').checked = true;
+    toggleAll();
+}
+
+function deselectAll() {
+    document.getElementById('selectAllCheckbox').checked = false;
+    toggleAll();
+}
+
+function getSelectedResumeIds() {
+    const checkboxes = document.querySelectorAll('.resume-checkbox:checked');
+    return Array.from(checkboxes).map(cb => parseInt(cb.value));
+}
+
+function showTagDialog() {
+    const selected = getSelectedResumeIds();
+    if (selected.length === 0) {
+        alert('Please select at least one resume.');
+        return;
+    }
+    document.getElementById('tagDialog').style.display = 'block';
+}
+
+function hideTagDialog() {
+    document.getElementById('tagDialog').style.display = 'none';
+    document.getElementById('tagInput').value = '';
+}
+
+function addTagsToSelected() {
+    const selected = getSelectedResumeIds();
+    if (selected.length === 0) {
+        alert('Please select at least one resume.');
+        return;
+    }
+    
+    const tagInput = document.getElementById('tagInput').value.trim();
+    if (!tagInput) {
+        alert('Please enter at least one tag name.');
+        return;
+    }
+    
+    // Split tags by comma
+    const tags = tagInput.split(',').map(t => t.trim()).filter(t => t);
+    
+    fetch('/tags', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            resume_ids: selected,
+            tags: tags
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.error) {
+            alert('Error: ' + data.error);
+        } else {
+            alert(data.message || 'Tags added successfully!');
+            location.reload(); // Reload to show updated tags
+        }
+    })
+    .catch(error => {
+        alert('Error: ' + error.message);
+    });
+}
+
+function deleteResume(resumeId, filename) {
+    if (!confirm(`Are you sure you want to delete "${filename}"? This action cannot be undone.`)) {
+        return;
+    }
+    
+    fetch(`/resumes/${resumeId}`, {
+        method: 'DELETE',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.error) {
+            alert('Error: ' + data.error);
+        } else {
+            alert(data.message || 'Resume deleted successfully!');
+            location.reload(); // Reload to show updated list
+        }
+    })
+    .catch(error => {
+        alert('Error: ' + error.message);
+    });
+}
+
+function deleteSelected() {
+    const selected = getSelectedResumeIds();
+    if (selected.length === 0) {
+        alert('Please select at least one resume to delete.');
+        return;
+    }
+    
+    if (!confirm(`Are you sure you want to delete ${selected.length} selected resume(s)? This action cannot be undone.`)) {
+        return;
+    }
+    
+    // Delete all selected resumes
+    const deletePromises = selected.map(resumeId => 
+        fetch(`/resumes/${resumeId}`, {
+            method: 'DELETE',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        }).then(response => response.json())
+    );
+    
+    Promise.all(deletePromises)
+        .then(results => {
+            const errors = results.filter(r => r.error);
+            if (errors.length > 0) {
+                alert(`Some deletions failed. ${errors.length} error(s) occurred.`);
+            } else {
+                alert(`Successfully deleted ${selected.length} resume(s).`);
+                location.reload(); // Reload to show updated list
+            }
+        })
+        .catch(error => {
+            alert('Error deleting resumes: ' + error.message);
+        });
+}
+</script>
+{% endblock %}
+

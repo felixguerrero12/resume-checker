@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Results - Resume Checker{% endblock %}
+
+{% block content %}
+<h2>Upload Results</h2>
+{% if results.total_files %}
+<p><strong>Total files processed: {{ results.total_files }}</strong></p>
+{% endif %}
+
+{% if results.processed %}
+<div class="success">
+    <h3>Successfully Processed ({{ results.processed|length }})</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Filename</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>LinkedIn</th>
+                <th>GitHub</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for resume in results.processed %}
+            <tr>
+                <td>{{ resume.filename }}</td>
+                <td>{{ resume.name or 'N/A' }}</td>
+                <td>{{ resume.email or 'N/A' }}</td>
+                <td>{{ resume.phone or 'N/A' }}</td>
+                <td>
+                    {% if resume.linkedin %}
+                    <a href="{{ resume.linkedin }}" target="_blank">LinkedIn</a>
+                    {% else %}
+                    N/A
+                    {% endif %}
+                </td>
+                <td>
+                    {% if resume.github %}
+                    <a href="{{ resume.github }}" target="_blank">GitHub</a>
+                    {% else %}
+                    N/A
+                    {% endif %}
+                </td>
+                <td>
+                    {% if resume.id %}
+                    <a href="/resume/{{ resume.id }}/view" target="_blank">View</a> |
+                    <a href="/resume/{{ resume.id }}/download">Download</a>
+                    {% else %}
+                    N/A
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+{% if results.duplicates %}
+<div class="info">
+    <h3>Duplicate Files Skipped ({{ results.duplicates|length }})</h3>
+    <p>These files were not processed because they already exist in the database:</p>
+    <ul style="margin-top: 10px; margin-left: 20px;">
+        {% for dup in results.duplicates %}
+        <li>{{ dup.filename }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+{% if results.errors %}
+<div class="error">
+    <h3>Errors ({{ results.errors|length }})</h3>
+    <ul style="margin-top: 10px; margin-left: 20px;">
+        {% for error in results.errors %}
+        <li><strong>{{ error.filename }}:</strong> {{ error.error }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<div style="margin-top: 30px;">
+    <a href="/"><button>Upload More Files</button></a>
+    <a href="/resumes"><button class="btn-success">View All Resumes</button></a>
+</div>
+{% endblock %}
+
